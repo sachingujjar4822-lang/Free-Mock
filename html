@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8">
+  <title>Mock Test App</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#f4f4f4; margin:0; }
+    .screen { display:none; padding:20px; text-align:center; }
+    button { margin:5px; padding:10px 16px; font-size:16px; border:none; border-radius:6px; cursor:pointer; }
+    .examBtn { background:#4CAF50; color:white; }
+    .mockBtn { background:#2196F3; color:white; }
+    .examBtn:hover,.mockBtn:hover { opacity:0.9; }
+    #timer { font-size:18px; font-weight:bold; margin:10px; }
+    .question { background:white; padding:15px; border-radius:6px; margin:10px auto; max-width:600px; box-shadow:0 2px 6px rgba(0,0,0,0.2);}
+    .options button { display:block; width:80%; margin:6px auto; background:#eee; }
+    .options button.selected { background:#ff7043; color:white; }
+    .palette { display:flex; flex-wrap:wrap; justify-content:center; margin:10px; }
+    .palette button { width:40px; height:40px; margin:3px; font-size:14px; }
+    .notVisited { background:#9e9e9e; color:white; }
+    .notAnswered { background:#f44336; color:white; }
+    .answered { background:#4CAF50; color:white; }
+    .marked { background:#9c27b0; color:white; }
+    .resultBox { background:white; max-width:600px; margin:20px auto; padding:20px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,0.2);}
+  </style>
+</head>
+<body>
+
+<!-- Welcome Screen -->
+<div id="welcome" class="screen" style="display:block;">
+  <h1>Mock Test App</h1>
+  <h3>Choose Your Exam</h3>
+  <div id="examButtons"></div>
+</div>
+
+<!-- Mock Select -->
+<div id="mockSelect" class="screen">
+  <h2 id="examTitle"></h2>
+  <h3>Select Mock Test</h3>
+  <div id="mockButtons"></div>
+</div>
+
+<!-- Test Screen -->
+<div id="testScreen" class="screen">
+  <h2 id="testTitle"></h2>
+  <div id="timer"></div>
+  <button onclick="pauseResumeTimer()">⏯ Pause/Resume</button>
+  <div class="palette" id="palette"></div>
+  <div id="questionBox"></div>
+  <button onclick="markForReview()">Mark for Review</button>
+  <button onclick="prevQ()">Previous</button>
+  <button onclick="nextQ()">Next</button>
+  <button onclick="submitTest()">Submit</button>
+</div>
+
+<!-- Result -->
+<div id="resultScreen" class="screen">
+  <h2>Result</h2>
+  <div class="resultBox">
+    <p id="score"></p>
+    <div id="wrongList"></div>
+  </div>
+  <button onclick="goHome()">🏠 Home</button>
+</div>
+
+<script>
+// ---------------- Question Bank ----------------
+const QB = {
+  "Haryana Police": {
+    mock1: [
+      {q:"हरियाणा की राजधानी कौन सी है?", o:["पानीपत","गुरुग्राम","चंडीगढ़","रोहतक"], a:2},
+      {q:"हरियाणा का गठन कब हुआ?", o:["1950","1960","1966","1972"], a:2}
+    ], mock2:[], mock3:[], mock4:[], mock5:[]
+  },
+  "Delhi Police": {
+    mock1:[{q:"दिल्ली में इंडिया गेट कहाँ है?", o:["दिल्ली","गुरुग्राम","नोएडा","फरीदाबाद"], a:0}],
+    mock2:[], mock3:[], mock4:[], mock5:[]
+  },
+  "SSC GD": {
+    mock1:[{q:"भारत का राष्ट्रीय पशु?", o:["हाथी","बाघ","शेर","गैंडा"], a:1}],
+    mock2:[], mock3:[], mock4:[], mock5:[]
+  },
+  "Agniveer GD": {
+    mock1:[{q:"भारतीय थल सेना दिवस कब मनाया जाता है?", o:["15 जनवरी","26 जनवरी","2 अक्टूबर","1 मई"], a:0}],
+    mock2:[], mock3:[], mock4:[], mock5:[]
+  },
+  "BSF Constable": {
+    mock1:[{q:"BSF की स्थापना कब हुई?", o:["1965","1947","1971","1962"], a:0}],
+    mock2:[], mock3:[], mock4:[], mock5:[]
+  },
+  "BSF Tradesman": {
+    mock1:[{q:"BSF का motto क्या है?", o:["Duty unto Death","Service before Self","Always Alert","Nation First"], a:0}],
+    mock2:[], mock3:[], mock4:[], mock5:[]
+  },
+  "Railway NTPC": {
+    mock1:[{q:"भारतीय रेलवे की शुरुआत कब हुई?", o:["1853","1947","1900","1950"], a:0}],
+    mock2:[], mock3:[], mock4:[], mock5:[]
+  },
+  "Railway Group D": {
+    mock1:[{q:"भारतीय रेलवे का मुख्यालय कहाँ है?", o:["दिल्ली","मुंबई","कोलकाता","लखनऊ"], a:2}],
+    mock2:[], mock3:[], mock4:[], mock5:[]
+  }
+};
+
+// ---------------- App Logic ----------------
+let currentExam="", currentMock="", questions=[], userAns=[], qIndex=0;
+let timerInt, timeLeft=0, paused=false;
+
+const exams = {
+  "Haryana Police":90,"Delhi Police":90,"SSC GD":90,
+  "Agniveer GD":60,"BSF Constable":90,"BSF Tradesman":90,
+  "Railway NTPC":90,"Railway Group D":90
+};
+
+window.onload=()=>{
+  let btns="";
+  for(let ex in exams){
+    btns+=`<button class="examBtn" onclick="selectExam('${ex}')">${ex}</button>`;
+  }
+  document.getElementById("examButtons").innerHTML=btns;
+};
+
+function show(id){ document.querySelectorAll('.screen').forEach(s=>s.style.display='none'); document.getElementById(id).style.display='block'; }
+
+function selectExam(exam){
+  currentExam=exam;
+  document.getElementById("examTitle").innerText=exam;
+  let btns="";
+  for(let i=1;i<=5;i++){ btns+=`<button class="mockBtn" onclick="startMock(${i})">Mock Test ${i}</button>`; }
+  document.getElementById("mockButtons").innerHTML=btns;
+  show("mockSelect");
+}
+
+function startMock(num){
+  currentMock="mock"+num;
+  questions=QB[currentExam][currentMock];
+  if(!questions||questions.length==0){ alert("No questions added yet for this mock!"); return; }
+  userAns=Array(questions.length).fill(null);
+  qIndex=0; timeLeft=exams[currentExam]*60; paused=false;
+  startTimer(); renderQ(); renderPalette();
+  document.getElementById("testTitle").innerText=`${currentExam} - ${currentMock}`;
+  show("testScreen");
+}
+
+function renderQ(){
+  if(qIndex<0) qIndex=0;
+  if(qIndex>=questions.length) qIndex=questions.length-1;
+  let q=questions[qIndex];
+  let html=`<div class='question'><b>Q${qIndex+1}. ${q.q}</b><div class='options'>`;
+  q.o.forEach((opt,i)=>{
+    let sel=(userAns[qIndex]==i)?"selected":"";
+    html+=`<button class="${sel}" onclick="userAns[${qIndex}]=${i}; renderQ(); renderPalette();">${opt}</button>`;
+  });
+  html+="</div></div>";
+  document.getElementById("questionBox").innerHTML=html;
+}
+
+function renderPalette(){
+  let p="";
+  questions.forEach((q,i)=>{
+    let cls="notVisited";
+    if(userAns[i]==null && i<=qIndex) cls="notAnswered";
+    if(userAns[i]!=null) cls="answered";
+    if(q.marked) cls="marked";
+    p+=`<button class="${cls}" onclick="qIndex=${i};renderQ();renderPalette();">${i+1}</button>`;
+  });
+  document.getElementById("palette").innerHTML=p;
+}
+
+function markForReview(){ questions[qIndex].marked=!questions[qIndex].marked; renderPalette(); }
+function prevQ(){ qIndex--; renderQ(); renderPalette(); }
+function nextQ(){ qIndex++; renderQ(); renderPalette(); }
+
+function submitTest(){
+  clearInterval(timerInt);
+  let correct=0, wrong=0, unattempt=0, wrongQ="";
+  questions.forEach((q,i)=>{
+    if(userAns[i]==null) unattempt++;
+    else if(userAns[i]==q.a) correct++;
+    else { wrong++; wrongQ+=`<p><b>Q${i+1}:</b> ${q.q}<br> Your: ${q.o[userAns[i]]||"NA"} | Correct: ${q.o[q.a]}</p>`; }
+  });
+  document.getElementById("score").innerText=`Correct: ${correct}, Wrong: ${wrong}, Unattempted: ${unattempt}`;
+  document.getElementById("wrongList").innerHTML=wrongQ;
+  show("resultScreen");
+}
+function goHome(){ show("welcome"); }
+
+function startTimer(){
+  clearInterval(timerInt);
+  timerInt=setInterval(()=>{
+    if(!paused){
+      if(timeLeft<=0){ submitTest(); return;}
+      let m=Math.floor(timeLeft/60), s=timeLeft%60;
+      document.getElementById("timer").innerText=`Time: ${m}:${s<10?"0":""}${s}`;
+      timeLeft--;
+    }
+  },1000);
+}
+function pauseResumeTimer(){ paused=!paused; }
+</script>
+</body>
+</html>
